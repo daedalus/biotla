@@ -102,6 +102,15 @@ def translate(sequence: str, start_1: int, end_1: int) -> tuple[str, list[str]]:
         warnings.append("Selected CDS does not begin with AUG (start methionine).")
     if "*" not in protein:
         warnings.append("No in-frame stop codon found within selected CDS.")
+    else:
+        # codons after the first stop must all be stops (tandem stop is fine)
+        for i in range(3 * len(protein), len(cds) - 2, 3):
+            if CODON_TABLE.get(cds[i:i + 3]) != "*":
+                warnings.append(
+                    f"Premature in-frame stop: coding continues after the first stop "
+                    f"(CDS offset {i + 1})."
+                )
+                break
     return "".join(protein), warnings
 
 
@@ -208,6 +217,10 @@ def main() -> int:
     parser.add_argument("--write-tla-cfg", type=Path,
                         help="Write a TLC .cfg whose CdsValid reflects the sequence check "
                              "(requires --sequence).")
+    parser.add_argument("--write-tla-deep-cfg", type=Path,
+                        help="Write a TLC .cfg for tla/BioTLA2.tla (requires --sequence).")
+    parser.add_argument("--tla-codons", type=int, default=3,
+                        help="Scaled codon count CdsLen for the deep TLA+ model (default 3).")
     parser.add_argument("--json", action="store_true",
                         help="Emit machine-readable JSON.")
     args = parser.parse_args()
@@ -247,6 +260,18 @@ def main() -> int:
                     "SPECIFICATION Spec\n"
                     "INVARIANTS TypeOK NoDegradedIntact DnaZeroDefault NoProteinWithoutCds\n"
                     "PROPERTY DegradationReachable\n"
+                )
+            if args.write_tla_deep_cfg:
+                args.write_tla_deep_cfg.write_text(
+                    "\\* CdsLen is scaled down; CdsValid comes from the real CDS check.\n"
+                    f"CONSTANTS Mols = {{m1, m2}} MaxProteins = {args.max_proteins} TailMax = 2 "
+                    f"CdsLen = {args.tla_codons} "
+                    f"AllowRT = {str(args.allow_hypothetical_rt).upper()} "
+                    f"CdsValid = {str(not warnings).upper()}\n"
+                    "SPECIFICATION Spec\n"
+                    "INVARIANTS TypeOK RibosomesOnlyInCytoplasm DecappedImpliesDeadenylated "
+                    "NoProteinWithoutCds DnaZeroDefault\n"
+                    "PROPERTY DecapNoNewRibosomes AllEventuallyDegraded\n"
                 )
         except (OSError, ValueError) as exc:
             print(f"Sequence error: {exc}", file=sys.stderr)

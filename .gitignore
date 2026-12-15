@@ -4,3 +4,4 @@ __pycache__/
 states/
 *_TTrace_*
 tla/FromFasta.cfg
+tla/DeepFromFasta.cfg
