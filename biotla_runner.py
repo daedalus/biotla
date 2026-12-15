@@ -205,6 +205,9 @@ def main() -> int:
                         help="Bound translation events for finite exploration.")
     parser.add_argument("--allow-hypothetical-rt", action="store_true",
                         help="Add a hypothetical reverse-transcription transition.")
+    parser.add_argument("--write-tla-cfg", type=Path,
+                        help="Write a TLC .cfg whose CdsValid reflects the sequence check "
+                             "(requires --sequence).")
     parser.add_argument("--json", action="store_true",
                         help="Emit machine-readable JSON.")
     args = parser.parse_args()
@@ -236,6 +239,15 @@ def main() -> int:
                 "warnings": warnings,
             }
             report["sequence"] = seq_report
+            if args.write_tla_cfg:
+                args.write_tla_cfg.write_text(
+                    f"CONSTANTS MaxProteins = {args.max_proteins} "
+                    f"AllowRT = {str(args.allow_hypothetical_rt).upper()} "
+                    f"CdsValid = {str(not warnings).upper()}\n"
+                    "SPECIFICATION Spec\n"
+                    "INVARIANTS TypeOK NoDegradedIntact DnaZeroDefault NoProteinWithoutCds\n"
+                    "PROPERTY DegradationReachable\n"
+                )
         except (OSError, ValueError) as exc:
             print(f"Sequence error: {exc}", file=sys.stderr)
             return 2

@@ -13,7 +13,7 @@ A TLA+ spec of the same model is included for checking with TLC.
 | Path | Purpose |
 |---|---|
 | `biotla_runner.py` | Python BFS explorer, invariants, FASTA validator, CDS translator |
-| `tla/BioTLA.tla`, `tla/Default.cfg`, `tla/RT.cfg` | TLA+ spec and TLC configs |
+| `tla/BioTLA.tla` + `Default.cfg`, `RT.cfg`, `InvalidCds.cfg` | TLA+ spec and TLC configs |
 | `data/bnt162b2.fasta` | WHO INN 11889 sequence, 4284 nt (`Y` = N1-methylpseudouridine) |
 
 ## Usage
@@ -31,13 +31,26 @@ curl -LO https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.j
 cd tla
 java -cp ../tla2tools.jar tlc2.TLC -deadlock -config Default.cfg BioTLA.tla
 java -cp ../tla2tools.jar tlc2.TLC -deadlock -config RT.cfg BioTLA.tla
+java -cp ../tla2tools.jar tlc2.TLC -deadlock -config InvalidCds.cfg BioTLA.tla
 ```
+
+`Translation` requires the constant `CdsValid`. Generate a config from the real sequence check
+(`CdsValid = TRUE` only if the CDS translates with no warnings):
+
+```bash
+python3 biotla_runner.py --sequence data/bnt162b2.fasta --write-tla-cfg tla/FromFasta.cfg
+```
+
+Checked properties: `TypeOK`, `NoDegradedIntact`, `DnaZeroDefault`, `NoProteinWithoutCds`
+(invariants) and `DegradationReachable` (liveness, under `WF_vars(Next)`).
 
 ## Verified results
 
 - Default model: 7 states / 6 transitions in Python; TLC finds 7 distinct states, no error.
 - With hypothetical RT: Python reaches 13 states. TLC reports `DnaAlwaysZero` violated in 3 steps
   (`Uptake`, `HypRT`). This invariant is deliberately violated to show the counterexample.
+- Liveness `DegradationReachable` holds in Default, InvalidCds and FromFasta configs.
+- `InvalidCds.cfg`: 3 states, no protein is ever produced.
 - Sequence: length 4284 (A 1106, C 1315, G 1062, Y 801); CDS 55-3879 translates to a 1273 aa spike
   plus stop with no warnings; residues 986-987 are `PP` (K986P/V987P); stops at 3874-3879;
   poly(A) 4175-4284 = 30 A + linker `GCAYAYGACY` + 70 A.
